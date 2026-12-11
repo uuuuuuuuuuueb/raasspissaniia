@@ -2,32 +2,30 @@ name: Build IPA
 on:
   push:
   workflow_dispatch:
+env:
+  # "1" = общий доступ виджета к твоему расписанию (App Group). Если Sideloadly ругается на app group — поставь "0"
+  USE_APP_GROUP: "1"
 jobs:
   build:
-    runs-on: macos-15-intel
+    # Liquid Glass нужен Xcode 26 (macos-26-*). Если очередь — можно macos-15-intel (тогда вместо стекла будет матовый blur)
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix layout (папки App / Widget / Shared)
+      - name: Fix layout
         run: |
           set -e
           mkdir -p App Widget Shared
           place() {
             if [ ! -f "$2/$1" ]; then
               src=$(find . -type f -name "$1" -not -path "./.git/*" | head -n1)
-              if [ -n "$src" ]; then
-                cp "$src" "$2/$1"
-              else
-                echo "::error::Файл $1 не найден в репозитории — залей его"
-                ls -R . | head -n 80
-                exit 1
-              fi
+              if [ -n "$src" ]; then cp "$src" "$2/$1"
+              else echo "::error::Файл $1 не найден в репозитории"; ls -R . | head -n 80; exit 1; fi
             fi
           }
           place App.swift App
           place Widget.swift Widget
           place Schedule.swift Shared
-          ls -R App Widget Shared
 
       - name: Generate project
         run: brew install xcodegen && xcodegen generate
@@ -39,7 +37,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Raspisanie.app Payload/
-          zip -r Raspisanie.ipa Payload
+
+      - name: Embed entitlements (app group)
+        if: env.USE_APP_GROUP == '1'
+        run: |
+          (brew install ldid && \
+           ldid -SApp/App.entitlements Payload/Raspisanie.app/Raspisanie && \
+           ldid -SWidget/Widget.entitlements Payload/Raspisanie.app/PlugIns/ScheduleWidget.appex/ScheduleWidget) \
+           || echo "ldid skipped"
+
+      - name: Pack IPA
+        run: zip -r Raspisanie.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
