@@ -7,8 +7,31 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fix layout (папки App / Widget / Shared)
+        run: |
+          set -e
+          mkdir -p App Widget Shared
+          place() {
+            if [ ! -f "$2/$1" ]; then
+              src=$(find . -type f -name "$1" -not -path "./.git/*" | head -n1)
+              if [ -n "$src" ]; then
+                cp "$src" "$2/$1"
+              else
+                echo "::error::Файл $1 не найден в репозитории — залей его"
+                ls -R . | head -n 80
+                exit 1
+              fi
+            fi
+          }
+          place App.swift App
+          place Widget.swift Widget
+          place Schedule.swift Shared
+          ls -R App Widget Shared
+
       - name: Generate project
         run: brew install xcodegen && xcodegen generate
+
       - name: Build (unsigned)
         run: |
           xcodebuild -project Raspisanie.xcodeproj -scheme Raspisanie -configuration Release \
@@ -17,6 +40,7 @@ jobs:
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Raspisanie.app Payload/
           zip -r Raspisanie.ipa Payload
+
       - uses: actions/upload-artifact@v4
         with:
           name: Raspisanie-ipa
