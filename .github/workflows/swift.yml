@@ -5,10 +5,14 @@ on:
 env:
   # "1" = общий доступ виджета к твоему расписанию (App Group). Если Sideloadly ругается на app group — поставь "0"
   USE_APP_GROUP: "1"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
 jobs:
   build:
-    # Liquid Glass нужен Xcode 26 (macos-26-*). Если очередь — можно macos-15-intel (тогда вместо стекла будет матовый blur)
-    runs-on: macos-26-intel
+    # macos-26 = Apple Silicon + Xcode 26 (Liquid Glass). Запасной вариант: macos-15-intel (стекло заменится на blur)
+    runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -28,9 +32,20 @@ jobs:
           place Schedule.swift Shared
 
       - name: Generate project
-        run: brew install xcodegen && xcodegen generate
+        timeout-minutes: 10
+        run: |
+          # --force-bottle: если готовой сборки нет, не компилируем часами, а берём релиз с GitHub
+          if brew install --force-bottle xcodegen; then
+            XG=xcodegen
+          else
+            curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+            unzip -q xg.zip
+            XG=./xcodegen/bin/xcodegen
+          fi
+          $XG generate
 
       - name: Build (unsigned)
+        timeout-minutes: 25
         run: |
           xcodebuild -project Raspisanie.xcodeproj -scheme Raspisanie -configuration Release \
             -sdk iphoneos -derivedDataPath build \
@@ -40,8 +55,9 @@ jobs:
 
       - name: Embed entitlements (app group)
         if: env.USE_APP_GROUP == '1'
+        timeout-minutes: 5
         run: |
-          (brew install ldid && \
+          (brew install --force-bottle ldid && \
            ldid -SApp/App.entitlements Payload/Raspisanie.app/Raspisanie && \
            ldid -SWidget/Widget.entitlements Payload/Raspisanie.app/PlugIns/ScheduleWidget.appex/ScheduleWidget) \
            || echo "ldid skipped"
