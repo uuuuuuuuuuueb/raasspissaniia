@@ -3,8 +3,8 @@ on:
   push:
   workflow_dispatch:
 env:
-  # "1" = общий доступ виджета к твоему расписанию (App Group). Если Sideloadly ругается на app group — поставь "0"
-  USE_APP_GROUP: "1"
+  # "0" = без App Group (надёжнее для острова). "1" = виджет видит твоё расписание, но подпись может сломать расширение
+  USE_APP_GROUP: "0"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
   HOMEBREW_NO_ANALYTICS: "1"
